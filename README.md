@@ -3,7 +3,8 @@ Offline, read-only tag browser for a Hydrus export folder on Android 8+.
 
 - `assets/index.html`: all of the UI, sidecar parsing and search
 - `src/app/dehydrus/Scanner.java`: folder walk, sidecar matching, index cache
-- `src/app/dehydrus/MainActivity.java`: WebView shell, file access, thumbnails
+- `src/app/dehydrus/MainActivity.java`: WebView shell, file access, thumbnail drawing
+- `src/app/dehydrus/Thumbs.java`: thumbnail store
 - `build.sh`: builds `dehydrus.apk`; the packages it needs are listed at the top
 
 The signing key `dehydrus.jks` is not in this repository. Put your copy next to `build.sh` before building:

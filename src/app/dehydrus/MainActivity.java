@@ -32,14 +32,15 @@ public class MainActivity extends Activity {
     private final AtomicInteger wanted = new AtomicInteger(); // thumbnails the page is waiting for right now
     private volatile int batch; // raising this stops the running background batch
     private volatile boolean visible;
-    private File thumbs;
+    private Thumbs thumbs;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("app", MODE_PRIVATE);
         // Not the cache directory: Android empties that when storage runs low.
-        thumbs = new File(getFilesDir(), "thumbs");
-        if (!thumbs.exists() && !new File(getCacheDir(), "thumbs").renameTo(thumbs)) thumbs.mkdirs();
+        thumbs = new Thumbs(new File(getFilesDir(), "thumbs"), new Thumbs.Maker() {
+            @Override public byte[] make(File f) throws Exception { return drawThumb(f); }
+        });
         open();
         if (Build.VERSION.SDK_INT >= 36) registerBack();
     }
@@ -191,11 +192,17 @@ public class MainActivity extends Activity {
                 File f = resolve(rel);
                 byte[] b = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
                 if (f == null || b.length < 16 || b[0] != 'R' || b[1] != 'I' || b[2] != 'F' || b[3] != 'F') return;
-                File tmp = File.createTempFile("t", null, thumbs);
-                FileOutputStream o = new FileOutputStream(tmp);
-                try { o.write(b); } finally { o.close(); }
-                tmp.renameTo(thumbFile(f));
-            } catch (Exception e) { /* it will be drawn again next time */ }
+                thumbs.save(f, b);
+            } catch (Exception e) { /* recorded in thumbs.problem; it will be drawn again next time */ }
+        }
+
+        /** One line for the menu: how many thumbnails are stored, how many can't be made, and the last error. */
+        @JavascriptInterface public String thumbInfo() {
+            int ok = 0, none = 0;
+            File[] l = new File(getFilesDir(), "thumbs").listFiles();
+            if (l != null) for (File f : l) if (f.length() > 0) ok++; else none++;
+            return ok + " thumbnails saved" + (none > 0 ? ", " + none + " not possible" : "")
+                + (thumbs.problem.isEmpty() ? "" : "\nLast problem: " + thumbs.problem);
         }
 
         @JavascriptInterface public void immersive(final boolean on) {
@@ -229,7 +236,7 @@ public class MainActivity extends Activity {
             if (p.startsWith("/t/")) {
                 File f = resolve(p.substring(3)), t = null;
                 wanted.incrementAndGet();
-                try { if (f != null) t = thumb(f); } finally { wanted.decrementAndGet(); }
+                try { if (f != null) t = thumbs.get(f); } finally { wanted.decrementAndGet(); }
                 if (t == null) return missing();
                 WebResourceResponse w = reply(200, "image/webp", new FileInputStream(t));
                 w.getResponseHeaders().put("Cache-Control", "max-age=31536000, immutable"); // the URL contains the file's mtime
@@ -272,19 +279,13 @@ public class MainActivity extends Activity {
         return new WebResourceResponse(mime, null, 206, "Partial Content", h, new FileInputStream(f));
     }
 
-    private File thumbFile(File f) throws IOException {
-        return new File(thumbs, UUID.nameUUIDFromBytes((f.getPath() + "|" + f.length() + "|" + f.lastModified()).getBytes("UTF-8")) + ".webp");
-    }
-
     /** Makes every missing thumbnail while the app is open, and drops those of deleted files. */
     private void makeThumbs() {
         final Scanner s = current();
         if (s == null || s.items.isEmpty()) return;
         final int id = ++batch;
         final ArrayList<File> todo = new ArrayList<File>();
-        HashSet<String> have = new HashSet<String>(), keep = new HashSet<String>();
-        String[] names = thumbs.list();
-        if (names != null) have.addAll(Arrays.asList(names));
+        Set<String> have = thumbs.names(), keep = new HashSet<String>();
         try {
             String root = new File(s.root).getCanonicalPath();
             ArrayList<Scanner.Item> items = new ArrayList<Scanner.Item>(s.items);
@@ -294,13 +295,13 @@ public class MainActivity extends Activity {
             for (Scanner.Item i : items) {
                 if (id != batch) return;
                 File f = new File(root, i.path);
-                String n = thumbFile(f).getName();
+                String n = Thumbs.name(f);
                 keep.add(n);
                 if (!have.contains(n)) todo.add(f);
             }
         } catch (IOException e) { return; }
         have.removeAll(keep);
-        for (String n : have) if (n.endsWith(".webp")) new File(thumbs, n).delete();
+        for (String n : have) if (n.endsWith(".webp")) thumbs.delete(n);
         if (todo.isEmpty()) return;
         final AtomicInteger next = new AtomicInteger(), done = new AtomicInteger();
         for (int k = 0; k < 2; k++) new Thread(new Runnable() { @Override public void run() {
@@ -308,7 +309,7 @@ public class MainActivity extends Activity {
             for (int i; id == batch && (i = next.getAndIncrement()) < todo.size();) {
                 try {
                     while (id == batch && (!visible || wanted.get() > 0)) Thread.sleep(visible ? 30 : 500); // the page goes first
-                    if (id == batch) thumb(todo.get(i));
+                    if (id == batch) thumbs.get(todo.get(i));
                 } catch (Throwable t) { /* the page falls back */ }
                 int n = done.incrementAndGet();
                 if (id == batch && (n % 20 == 0 || n == todo.size())) emit("thumbs", n == todo.size() ? "" : n + "/" + todo.size());
@@ -316,15 +317,12 @@ public class MainActivity extends Activity {
         }}, "thumbs").start();
     }
 
-    /** Null if Android can't decode the file. An empty file remembers that, so it's only tried once. */
-    private File thumb(File f) throws Exception {
+    private byte[] drawThumb(File f) throws Exception {
         String e = Scanner.ext(f.getName());
-        File dir = thumbs, out = thumbFile(f);
-        if (out.exists()) return out.length() > 0 ? out : null;
         decoders.acquire();
         try {
             Bitmap b = mime(e).startsWith("video/") ? frame(f) : e.equals("svg") ? null : decode(f, e);
-            if (b == null) { if (f.canRead()) out.createNewFile(); return null; }
+            if (b == null) return null;
             float k = THUMB / (float) Math.min(b.getWidth(), b.getHeight());
             // very long strips: crop to the centre so a comic page doesn't become a huge thumbnail
             int side = Math.min(b.getWidth(), b.getHeight()), w = Math.min(b.getWidth(), side * 2), h = Math.min(b.getHeight(), side * 2);
@@ -332,10 +330,8 @@ public class MainActivity extends Activity {
             if (k < 1) m.setScale(k, k);
             m.postConcat(turn(f, e));
             Bitmap t = Bitmap.createBitmap(b, (b.getWidth() - w) / 2, (b.getHeight() - h) / 2, w, h, m, true);
-            File tmp = File.createTempFile("t", null, dir);
-            FileOutputStream o = new FileOutputStream(tmp);
-            try { t.compress(Bitmap.CompressFormat.WEBP, 78, o); } finally { o.close(); }
-            return tmp.renameTo(out) ? out : null;
+            ByteArrayOutputStream o = new ByteArrayOutputStream(1 << 15);
+            return t.compress(Bitmap.CompressFormat.WEBP, 78, o) ? o.toByteArray() : null;
         } finally { decoders.release(); }
     }
     private static Bitmap decode(File f, String e) {

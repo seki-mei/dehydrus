@@ -232,7 +232,7 @@ const POOL=500;
 function drop(e){
   e.remove();const m=e.querySelector('img');
   if(m&&m.complete&&m.naturalWidth){pool.delete(e.f.id);pool.set(e.f.id,e);if(pool.size>POOL)pool.delete(pool.keys().next().value)}
-  else if(m){m.onerror=m.onload=null;m.removeAttribute('src')}
+  else if(m){m.onerror=m.onload=null;m.removeAttribute('src');if(m.done)m.done()}
 }
 function tile(f){
   const p=pool.get(f.id);if(p){pool.delete(f.id);return p}
@@ -242,10 +242,21 @@ function tile(f){
 }
 function fill(e){
   const f=e.f,m=el('img',{alt:'',decoding:'async'});e.todo=false;
-  m.onerror=()=>{m.onerror=()=>m.remove();if(f.video)m.remove();else{m.onload=()=>keepThumb(f,m);m.src=url('f',f)}};
+  m.onerror=()=>{if(f.video){m.onerror=null;m.remove()}else fallback(f,m)};
   m.src=url('t',f);e.prepend(m);
 }
-/* Android couldn't make this one (SVG, AVIF on older versions), so draw it here and store it. */
+/* Android couldn't make this one (SVG, AVIF on older versions), so draw it here and store it.
+   Full-size images are expensive, so at most two load at once and off-screen ones are skipped. */
+const queue=[];let loading=0;
+function fallback(f,m){m.onerror=null;queue.push([f,m]);next()}
+function next(){
+  while(loading<2&&queue.length){
+    const[f,m]=queue.pop(),e=m.parentNode;
+    if(!e||!e.isConnected){if(e){m.remove();e.todo=true}continue}
+    loading++;let over=false;const done=()=>{if(!over){over=true;loading--;setTimeout(next,0)}};
+    m.done=done;m.onload=()=>{keepThumb(f,m);done()};m.onerror=()=>{m.remove();done()};m.src=url('f',f);
+  }
+}
 function keepThumb(f,m){
   m.onload=null;const w=m.naturalWidth,h=m.naturalHeight,s=Math.min(w,h);if(!s)return;
   setTimeout(()=>{try{
@@ -315,7 +326,7 @@ $('menu').onclick=()=>{
     el('div',{className:'set'},'Columns',el('div',{},el('button',{textContent:'−',ariaLabel:'Fewer columns',onclick:step(-1)}),n,el('button',{textContent:'+',ariaLabel:'More columns',onclick:step(1)}))),
     el('div',{className:'set'},el('button',{textContent:'Rescan',onclick:()=>{closeSheet();scan()}}),sort==='random'?el('button',{textContent:'Shuffle',onclick:()=>{seed=Math.random();closeSheet();refresh()}}):'',el('button',{textContent:'Change folder',onclick:()=>{closeSheet();setup(true)}})),
     el('h2',{textContent:'Search'}),help,
-    el('h2',{textContent:ix.tags.length.toLocaleString()+' tags'+(ix.bad?' · '+ix.bad+' unreadable sidecars':'')}));
+    el('h2',{textContent:ix.tags.length.toLocaleString()+' tags'+(ix.bad?' · '+ix.bad+' unreadable sidecars':'')}),el('h2',{textContent:Native.thumbInfo(),style:'white-space:pre-line'}));
 };
 function tagSheet(f){
   const g=new Map();for(const t of f.tags){if(!g.has(t.ns))g.set(t.ns,[]);g.get(t.ns).push(t)}
