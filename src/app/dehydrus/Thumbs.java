@@ -13,7 +13,7 @@ public final class Thumbs {
 
     private final File dir;
     private final Maker maker;
-    private final AtomicInteger temp = new AtomicInteger();
+    private static final AtomicInteger temp = new AtomicInteger();
     public volatile String problem = ""; // last failure, shown in the menu
 
     public Thumbs(File dir, Maker maker) {

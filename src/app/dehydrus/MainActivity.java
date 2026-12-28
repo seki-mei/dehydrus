@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.Semaphore;
@@ -33,6 +34,8 @@ public class MainActivity extends Activity {
     private volatile int batch; // raising this stops the running background batch
     private volatile boolean visible;
     private Thumbs thumbs;
+    private long lastBack;
+    private Toast quitToast;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -101,8 +104,17 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) { emit("resume", ""); }
     @Override public void onBackPressed() {
         web.evaluateJavascript("window.onBack ? onBack() : false", new ValueCallback<String>() {
-            @Override public void onReceiveValue(String v) { if (!"true".equals(v)) moveTaskToBack(true); }
+            @Override public void onReceiveValue(String v) { if ("true".equals(v)) lastBack = 0; else backAtHome(); }
         });
+    }
+
+    /** The page had nothing left to close: the first press warns, a second one within the toast's two seconds quits. */
+    private void backAtHome() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastBack != 0 && now - lastBack < 2000) { quitToast.cancel(); finish(); return; }
+        lastBack = now;
+        quitToast = Toast.makeText(this, "Press back again to quit", Toast.LENGTH_SHORT);
+        quitToast.show();
     }
 
     private void emit(final String type, String data) {
@@ -177,7 +189,7 @@ public class MainActivity extends Activity {
                     // Repeat if the folder was changed while scanning.
                     for (Scanner s = current(), done = null; s != null && s != done; done = s, s = current()) {
                         s.scan(new Scanner.Progress() { @Override public void at(int n) { emit("progress", "" + n); } });
-                        s.save(indexFile());
+                        synchronized (Scanner.class) { s.save(indexFile()); } // a scan from before a quit may still be finishing
                     }
                 } catch (Throwable t) { error = t.getMessage() == null ? t.toString() : t.getMessage(); }
                 scanning = false;
