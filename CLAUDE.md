@@ -21,9 +21,11 @@ Read-only Android tag browser for a Hydrus Network export folder. See README.md 
 - Never load many full-size images into the grid; it locks up the UI. `fallback()` allows two at a time.
 - The viewer prevents default on touchstart. Without it, the browser's fling swallows the next tap.
 - Tags are compared lowercase with `_` equal to space. Parentheses only group at the start of a token, so `saber_(fate)` is one tag.
+- Files given to other apps go through `FileProvider` as a random token, never a path: paths and filenames contain tags. The token records live in the app's own storage.
+- Selected and hidden files are kept by path. Ids change with every rescan.
 
 ## Theme
 Gruvbox dark. Colours are CSS variables at the top of `index.html`; the same background is in `res/values/styles.xml` and `MainActivity.open()`.
 
 ## Tests
-`tests/run.sh` after `build.sh`. Needs Python with Playwright, Pillow, and ffmpeg. It covers the scanner, thumbnail store and page in Chromium with a mocked `Native` bridge. `MainActivity` is not covered: check permission, thumbnails, video seeking and the back button on a device.
+`tests/run.sh` after `build.sh`. Needs Python with Playwright, Pillow, and ffmpeg. It covers the scanner, thumbnail store and page in Chromium with a mocked `Native` bridge. `MainActivity` is not covered: check permission, thumbnails, video seeking, the back button, sharing and picking on a device.

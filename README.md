@@ -1,15 +1,24 @@
 # Dehydrus
 Offline, read-only tag browser for a Hydrus export folder on Android 8+.
+Can share images and videos, and supply them to apps that ask for one.
 
 - `assets/index.html`: all of the UI, sidecar parsing and search
 - `src/app/dehydrus/Scanner.java`: folder walk, sidecar matching, index cache
 - `src/app/dehydrus/MainActivity.java`: WebView shell, file access, thumbnail drawing
 - `src/app/dehydrus/Thumbs.java`: thumbnail store
+- `src/app/dehydrus/PickActivity.java`: the same page, opened by another app to pick a file
+- `src/app/dehydrus/FileProvider.java`, `Offers.java`: read-only access to the files that were shared or picked
 - `build.sh`: builds `dehydrus.apk`; the packages it needs are listed at the top
 
 The signing key `dehydrus.jks` is not in this repository. Put your copy next to `build.sh` before building:
 Android only installs an update if it is signed with the same key. Without one, `build.sh` makes a new key.
 Raise `android:versionCode` in `AndroidManifest.xml` for each release.
+
+## Selecting, sharing, picking
+- Hold a thumbnail to start selecting, then tap others. ⤢ or holding opens the viewer without losing the selection.
+- Hide removes the selected files from view until the next search or restart. The menu can bring them back sooner.
+- Other apps see `image.jpg` instead of the real filename, unless that is changed in the menu. Metadata inside the file is not touched.
+- Dehydrus is offered when an app opens a gallery or file chooser. Android's own photo picker can't list other apps.
 
 ## Sidecars
 `a.jpg.json`, `a.jpg.tags.json`, `a.json`, or the same with `.txt`.

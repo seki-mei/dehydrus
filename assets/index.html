@@ -17,6 +17,13 @@ button:active{border-color:var(--acc)}
 #grid{flex:1;overflow-y:auto;position:relative;min-height:0}
 #grid .t{position:absolute;contain:strict;overflow:hidden;background:var(--tile)}
 .t img{width:100%;height:100%;object-fit:cover;display:block}
+.t img{-webkit-user-drag:none}
+.eye{display:none;position:absolute;right:0;top:0;width:min(44px,45%);height:min(44px,45%);align-items:center;justify-content:center;font-style:normal;text-shadow:0 0 4px #000,0 0 2px #000}
+.selecting .eye{display:flex}
+.t.on img{opacity:.55}.t.on{outline:3px solid var(--acc);outline-offset:-3px}
+.t.on::after{content:'✓';position:absolute;left:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--bg);font-size:14px;font-weight:700;line-height:22px;text-align:center}
+#selbar{display:flex;align-items:center;gap:8px;padding:6px 8px 0}#selcount{flex:1;font-size:14px}
+button:disabled{opacity:.4}
 .t b{position:absolute;right:4px;bottom:4px;background:#1d2021cc;border-radius:4px;padding:0 5px;font-size:11px;font-weight:600}
 #note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:32px;color:var(--dim);pointer-events:none;white-space:pre-line;overflow-wrap:anywhere}
 #info{display:flex;justify-content:space-between;gap:12px;padding:5px 12px 0;font-size:13px;color:var(--dim)}
@@ -56,11 +63,12 @@ button:active{border-color:var(--acc)}
 <div id="main" hidden>
   <div id="grid"><div id="space"></div><div id="note"></div></div>
   <div id="sug" hidden></div>
+  <div id="selbar" hidden><button id="unsel" aria-label="Clear selection">✕</button><span id="selcount"></span><button id="hide">Hide</button><button id="send" class="primary">Share</button></div>
   <div id="info"><span id="count"></span><span id="stat"></span></div>
   <div id="bar"><div id="box"><input id="q" type="text" placeholder="blue_eyes -comic (cat OR dog)" aria-label="Search tags" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="clear" aria-label="Clear search" hidden>✕</button></div><button id="menu" aria-label="Menu">☰</button></div>
 </div>
 <div id="view" hidden><div id="track"></div>
-  <div id="top" class="hud"><button id="close" aria-label="Close">✕</button><span id="pos"></span><button id="tagbtn">Tags</button></div>
+  <div id="top" class="hud"><button id="close" aria-label="Close">✕</button><span id="pos"></span><button id="viewsend">Share</button><button id="viewsel"></button><button id="tagbtn">Tags</button></div>
   <div id="bot" class="hud"><div id="vid"><button id="play" aria-label="Play or pause">⏸</button><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek"><span id="time"></span><button id="mute" aria-label="Mute">🔇</button></div></div>
 </div>
 <div id="shade" class="shade" hidden><div class="sheet" id="sheet"></div></div>
@@ -211,6 +219,13 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON
 let ix=buildIndex([]),results=[],unknown=[],rawText='',pending=null,scanMsg='',thumbMsg='',scanning=false;
 let sort=store.get('sort','new'),cols=store.get('cols',3),folder=store.get('folder',''),muted=store.get('muted',true),seed=Math.random(),preset=store.get('preset','');
 
+/* Selected and hidden files are kept by path, because ids change with every rescan. */
+const sel=new Set(),hidden=new Set();let hiddenFor='',hideNames=store.get('hideNames',true);
+/* Set when another app asked for a file: "one" or "multi", then the types it accepts. */
+const ask=(window.Native?Native.pick():'').split('\n').filter(Boolean),picking=ask.length>0,single=ask[0]==='one';
+const mime=f=>f.video?f.ext==='webm'?'video/webm':'video/mp4':'image/'+({jpg:'jpeg',jfif:'jpeg',svg:'svg+xml'}[f.ext]||f.ext);
+const accepts=(types,m)=>types.some(t=>t==='*/*'||t===m||t==='image/jpg'&&m==='image/jpeg'||t.endsWith('/*')&&m.startsWith(t.slice(0,-1)));
+
 const SORTS={new:'Newest first',old:'Oldest first',name:'Name',random:'Random',most:'Most tags',least:'Fewest tags',big:'Largest'};
 const hash=(id)=>{let x=Math.imul(id+1,2654435761)^Math.floor(seed*2**32);x=Math.imul(x^x>>>15,2246822519);x=Math.imul(x^x>>>13,3266489917);return(x^x>>>16)>>>0};
 function sorted(a){
@@ -220,15 +235,16 @@ function sorted(a){
 }
 function refresh(top=true){
   const r=search(ix,$('q').value);unknown=r.unknown;
-  results=sorted(folder?r.files.filter(f=>f.dir===folder||f.dir.startsWith(folder+'/')):r.files);
+  const now=$('q').value.trim()+'\n'+folder;if(now!==hiddenFor){hiddenFor=now;hidden.clear()} // a new search brings hidden files back
+  results=sorted(r.files.filter(f=>(!folder||f.dir===folder||f.dir.startsWith(folder+'/'))&&!hidden.has(f.path)&&(!picking||accepts(ask.slice(1),mime(f)))));
   $('clear').hidden=!$('q').value;if(top)$('grid').scrollTop=0;
   draw(true);showStatus();
 }
 function showStatus(){
-  $('count').textContent=results.length.toLocaleString()+' of '+ix.files.length.toLocaleString()+(folder?' · '+folder:'');
+  $('count').textContent=results.length.toLocaleString()+' of '+ix.files.length.toLocaleString()+(hidden.size?' · '+hidden.size.toLocaleString()+' hidden':'')+(folder?' · '+folder:'');
   $('stat').textContent=scanMsg||thumbMsg;
   $('note').textContent=results.length?'':!ix.files.length?(scanning?'Reading your export…':'No images found in this folder.'):
-    unknown.length?'No tag matches '+unknown.map(s=>'“'+s+'”').join(', ')+'.\nWrite spaces inside a tag as _':'Nothing matches this search.';
+    unknown.length?'No tag matches '+unknown.map(s=>'“'+s+'”').join(', ')+'.\nWrite spaces inside a tag as _':hidden.size?'Everything else here is hidden.':'Nothing matches this search.';
 }
 const tiles=new Map(),pool=new Map(); // pool: loaded tiles that scrolled away, reused instead of being fetched and decoded again
 const POOL=500;
@@ -239,7 +255,7 @@ function drop(e){
 }
 function tile(f){
   const p=pool.get(f.id);if(p){pool.delete(f.id);return p}
-  const e=el('div',{className:'t'});e.f=f;e.todo=true;
+  const e=el('div',{className:'t'},el('i',{className:'eye',textContent:'⤢'}));e.f=f;e.todo=true;
   if(f.video||f.ext==='gif')e.append(el('b',{textContent:f.video?'▶':'GIF'}));
   return e;
 }
@@ -281,7 +297,7 @@ function draw(reset){
     e.dataset.i=i;e.style.cssText=`width:${s}px;height:${s}px;left:${(i%cols)*(s+gap)}px;top:${Math.floor(i/cols)*(s+gap)}px`;
     tiles.set(i,e);add.append(e);
   }
-  g.append(add);
+  g.append(add);for(const e of tiles.values())e.classList.toggle('on',sel.has(e.f.path));
   if(!fast)for(const e of tiles.values())if(e.todo)fill(e);
 }
 /* While flinging, don't request images that will be gone before they load. */
@@ -291,7 +307,32 @@ $('grid').addEventListener('scroll',()=>{
   clearTimeout(settle);settle=setTimeout(()=>{fast=false;draw()},90);
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()});
 },{passive:true});
-$('grid').addEventListener('click',e=>{const t=e.target.closest('.t');if(document.activeElement===$('q')){$('q').blur();return}if(t)openView(+t.dataset.i)});
+/* Hold a thumbnail to start selecting. While selecting, a tap selects; ⤢ or holding opens the viewer and keeps the selection. */
+const selecting=()=>picking||sel.size>0;
+function toggle(f){if(!sel.delete(f.path))sel.add(f.path);showSel()}
+function showSel(){
+  const n=sel.size;$('grid').classList.toggle('selecting',selecting());$('selbar').hidden=!selecting();
+  $('selcount').textContent=n?n.toLocaleString()+' selected':single?'Tap an image to use it':'Tap to select';
+  $('unsel').hidden=!n;$('hide').hidden=picking;$('send').hidden=single;$('send').textContent=picking?'Done':'Share';$('send').disabled=!n;
+  draw();if(V.open)drawHud();
+}
+const clearSel=()=>{sel.clear();showSel()},send=paths=>Native.send(JSON.stringify(paths),hideNames);
+$('unsel').onclick=clearSel;$('send').onclick=()=>send([...sel]);
+$('hide').onclick=()=>{for(const p of sel)hidden.add(p);clearSel();refresh(false)};
+let hold=0,held=false,holdX=0,holdY=0;
+const letGo=()=>clearTimeout(hold);
+$('grid').addEventListener('pointerdown',e=>{
+  letGo();held=false;const t=e.target.closest('.t');if(!t||!e.isPrimary)return;holdX=e.clientX;holdY=e.clientY;
+  hold=setTimeout(()=>{held=true;selecting()?openView(+t.dataset.i):toggle(t.f)},450);
+});
+$('grid').addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-holdX,e.clientY-holdY)>10)letGo()});
+for(const n of['pointerup','pointercancel','scroll'])$('grid').addEventListener(n,letGo,{passive:true});
+$('grid').addEventListener('contextmenu',e=>e.preventDefault());
+$('grid').addEventListener('click',e=>{
+  if(held){held=false;return}
+  const t=e.target.closest('.t');if(document.activeElement===$('q')){$('q').blur();return}if(!t)return;
+  if(!selecting()||e.target.closest('.eye'))openView(+t.dataset.i);else if(single)send([t.f.path]);else toggle(t.f);
+});
 let lastW=0;
 new ResizeObserver(()=>{const w=$('grid').clientWidth;draw(w!==lastW);lastW=w}).observe($('grid'));
 
@@ -335,6 +376,8 @@ $('menu').onclick=()=>{
     pick('Folder',[['','All folders'],...ix.folders.map(f=>[f,f])],folder,v=>{folder=v;store.set('folder',v);refresh()}),
     el('div',{className:'set'},'Columns',el('div',{},el('button',{textContent:'−',ariaLabel:'Fewer columns',onclick:step(-1)}),n,el('button',{textContent:'+',ariaLabel:'More columns',onclick:step(1)}))),
     el('div',{className:'set'},el('button',{textContent:'Rescan',onclick:()=>{closeSheet();scan()}}),sort==='random'?el('button',{textContent:'Shuffle',onclick:()=>{seed=Math.random();closeSheet();refresh()}}):'',el('button',{textContent:'Change folder',onclick:()=>{closeSheet();setup(true)}})),
+    pick('Filenames when sharing',[['1','Hidden'],['','Shown']],hideNames?'1':'',v=>{hideNames=!!v;store.set('hideNames',hideNames)}),
+    hidden.size?el('div',{className:'set'},hidden.size.toLocaleString()+' hidden until the next search',el('button',{textContent:'Show',onclick:()=>{hidden.clear();closeSheet();refresh(false)}})):'',
     el('h2',{textContent:'Default search'}),el('div',{className:'set'},inp,el('button',{textContent:'Use current',onclick:()=>{inp.value=$('q').value.trim();savePreset()}})),warn,
     el('h2',{textContent:'Search'}),help,
     el('h2',{textContent:ix.tags.length.toLocaleString()+' tags'+(ix.bad?' · '+ix.bad+' unreadable sidecars':'')}),el('h2',{textContent:Native.thumbInfo(),style:'white-space:pre-line'}));
@@ -381,7 +424,8 @@ function show(i){
   $('pos').textContent=(i+1).toLocaleString()+' / '+results.length.toLocaleString();
   $('seek').value=0;$('time').textContent='';$('mute').textContent=muted?'🔇':'🔊';drawHud();
 }
-function drawHud(){$('top').hidden=!hud;$('bot').hidden=!hud||!results[V.i].video}
+function drawHud(){$('top').hidden=!hud;$('bot').hidden=!hud||!results[V.i].video;
+  const on=sel.has(results[V.i].path),b=$('viewsel');b.textContent=single?'Use':on?'✓':'○';b.ariaLabel=single?'':on?'Unselect':'Select';b.className=on||single?'primary':'';$('viewsend').hidden=picking}
 function openView(i){V.open=true;hud=true;$('view').hidden=false;Native.immersive(true);show(i)}
 function closeView(){
   if(!V.open)return;V.open=false;panes.forEach(stopVideo);panes=[];$('track').replaceChildren();$('view').hidden=true;Native.immersive(false);
@@ -432,7 +476,9 @@ function up(e){
 // Our own gestures only: otherwise the browser's fling swallows the next tap after a swipe.
 $('track').addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
 $('track').addEventListener('pointerup',up);$('track').addEventListener('pointercancel',up);
-$('close').onclick=closeView;$('tagbtn').onclick=()=>tagSheet(results[V.i]);
+$('close').onclick=closeView;$('viewsend').onclick=()=>send([results[V.i].path]);
+$('viewsel').onclick=()=>{const f=results[V.i];single?send([f.path]):toggle(f)};
+$('tagbtn').onclick=()=>tagSheet(results[V.i]);
 $('play').onclick=()=>{const v=video();if(v)v.paused?v.play():v.pause()};
 $('mute').onclick=()=>{muted=!muted;store.set('muted',muted);const v=video();if(v)v.muted=muted;$('mute').textContent=muted?'🔇':'🔊'};
 $('seek').oninput=()=>{const v=video();V.seeking=true;if(v&&v.duration)v.currentTime=$('seek').value*v.duration};$('seek').onchange=()=>{V.seeking=false};
@@ -459,7 +505,9 @@ function setup(change){
 }
 function scan(){if(scanning)return;scanning=true;scanMsg='Scanning…';showStatus();Native.scan()}
 async function load(){const r=await fetch('/api/index');const t=await r.text();if(t===rawText)return;if(V.open)pending=t;else apply(t)}
-function apply(t){rawText=t;for(const e of tiles.values())e.remove();tiles.clear();pool.clear();ix=buildIndex(JSON.parse(t));if(folder&&!ix.folders.includes(folder))folder='';refresh(false)}
+function apply(t){rawText=t;for(const e of tiles.values())e.remove();tiles.clear();pool.clear();ix=buildIndex(JSON.parse(t));if(folder&&!ix.folders.includes(folder))folder='';
+  if(sel.size){const p=new Set(ix.files.map(f=>f.path));for(const x of sel)if(!p.has(x))sel.delete(x)}
+  refresh(false);showSel()}
 async function start(){
   if(!Native.allowed()||!Native.root()){setup();return}
   changing=false;$('setup').hidden=true;$('main').hidden=false;
@@ -476,6 +524,7 @@ window.onNative=(type,data)=>{
 window.onBack=()=>{
   if(!$('shade').hidden){closeSheet();return true}
   if(V.open){closeView();return true}
+  if(sel.size){clearSel();return true}
   if(!$('setup').hidden){if(changing){start();return true}return false}
   if($('q').value.trim()!==preset.trim()||folder){folder='';store.set('folder','');setQuery(presetText());return true}
   return false;

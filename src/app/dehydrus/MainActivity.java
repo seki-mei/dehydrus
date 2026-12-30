@@ -2,6 +2,7 @@ package app.dehydrus;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -19,10 +20,12 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONArray;
 
 public class MainActivity extends Activity {
     static final String HOST = "dehydrus.invalid"; // reserved name; every request is answered in serve()
     static final int THUMB = 320;
+    static final int MAX_SEND = 500; // Android rejects intents over about 1 MB
 
     private WebView web;
     private SharedPreferences prefs;
@@ -109,12 +112,45 @@ public class MainActivity extends Activity {
     }
 
     /** The page had nothing left to close: the first press warns, a second one within the toast's two seconds quits. */
-    private void backAtHome() {
+    void backAtHome() {
         long now = SystemClock.elapsedRealtime();
         if (lastBack != 0 && now - lastBack < 2000) { quitToast.cancel(); finish(); return; }
         lastBack = now;
         quitToast = Toast.makeText(this, "Press back again to quit", Toast.LENGTH_SHORT);
         quitToast.show();
+    }
+
+    /** Empty here; PickActivity describes what the calling app wants. */
+    String pickRequest() { return ""; }
+
+    /** Opens the share sheet; PickActivity returns the files to the calling app instead. */
+    void deliver(ArrayList<Uri> uris) {
+        Intent i = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType(type(uris));
+        if (uris.size() == 1) i.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        i.setClipData(clip(uris)); // carries the read permission through the share sheet
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(i, null));
+    }
+
+    static ClipData clip(ArrayList<Uri> uris) {
+        ClipData c = new ClipData("", new String[]{type(uris)}, new ClipData.Item(uris.get(0)));
+        for (Uri u : uris.subList(1, uris.size())) c.addItem(new ClipData.Item(u));
+        return c;
+    }
+
+    /** The files' common type, or the closest wildcard. */
+    static String type(ArrayList<Uri> uris) {
+        String all = null;
+        for (Uri u : uris) {
+            String t = mime(Scanner.ext(u.getLastPathSegment())), kind = t.substring(0, t.indexOf('/') + 1);
+            all = all == null || all.equals(t) ? t : all.startsWith(kind) ? kind + "*" : "*/*";
+        }
+        return all;
+    }
+
+    private void toast(final String s) {
+        runOnUiThread(new Runnable() { @Override public void run() { Toast.makeText(MainActivity.this, s, Toast.LENGTH_LONG).show(); } });
     }
 
     private void emit(final String type, String data) {
@@ -148,6 +184,30 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface public String root() { return prefs.getString("root", ""); }
         @JavascriptInterface public boolean allowed() { return MainActivity.this.allowed(); }
+
+        @JavascriptInterface public String pick() { return pickRequest(); }
+
+        /** Shares the files (a JSON list of paths), or hands them to the app that asked for one. */
+        @JavascriptInterface public void send(String paths, boolean hideNames) {
+            try {
+                JSONArray a = new JSONArray(paths);
+                int n = a.length();
+                if (n == 0) return;
+                if (n > MAX_SEND) { toast("At most " + MAX_SEND + " files at once"); return; }
+                File dir = FileProvider.dir(MainActivity.this);
+                Offers.prune(dir, System.currentTimeMillis());
+                final ArrayList<Uri> uris = new ArrayList<Uri>();
+                for (int i = 0; i < n; i++) {
+                    File f = resolve(a.getString(i));
+                    if (f == null) { toast("No longer in the export folder: " + a.getString(i)); return; }
+                    String name = Offers.name(f, hideNames, i + 1, n);
+                    uris.add(FileProvider.uri(Offers.add(dir, f, name), name));
+                }
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    try { deliver(uris); } catch (RuntimeException e) { toast("Couldn't send: " + e); }
+                }});
+            } catch (Exception e) { toast("Couldn't send: " + e); }
+        }
 
         @JavascriptInterface public void requestAccess() {
             runOnUiThread(new Runnable() { @Override public void run() {
@@ -265,7 +325,7 @@ public class MainActivity extends Activity {
         return f.isFile() && f.getPath().startsWith(new File(root).getCanonicalPath() + "/") ? f : null;
     }
 
-    private static String mime(String e) {
+    static String mime(String e) {
         if (e.equals("mp4") || e.equals("m4v")) return "video/mp4";
         if (e.equals("webm")) return "video/webm";
         if (e.equals("svg")) return "image/svg+xml";

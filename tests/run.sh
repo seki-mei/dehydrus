@@ -8,5 +8,7 @@ python3 "$here/gen.py"
 javac -cp classes -d classes "$here"/*.java
 java -cp classes ScannerCheck
 java -cp classes ThumbsCheck
+java -cp classes OffersCheck
 python3 "$here/ui.py"
 python3 "$here/ui_gestures.py"
+python3 "$here/ui_select.py"
