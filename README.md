@@ -8,7 +8,7 @@ Can share images and videos, and supply them to apps that ask for one.
 - `src/app/dehydrus/Thumbs.java`: thumbnail store
 - `src/app/dehydrus/PickActivity.java`: the same page, opened by another app to pick a file
 - `src/app/dehydrus/FileProvider.java`, `Offers.java`: read-only access to the files that were shared or picked
-- `build.sh`: builds `dehydrus.apk`; the packages it needs are listed at the top
+- `build.sh`: builds `dehydrus-<version>.apk`; the packages it needs are listed at the top
 
 The signing key `dehydrus.jks` is not in this repository. Put your copy next to `build.sh` before building:
 Android only installs an update if it is signed with the same key. Without one, `build.sh` makes a new key.

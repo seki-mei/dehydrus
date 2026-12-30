@@ -48,7 +48,7 @@ button:active{border-color:var(--acc)}
 .set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px}
 .set select{background:var(--bg);border:1px solid var(--line);border-radius:10px;height:44px;max-width:65%;padding:0 8px}
 .set div{display:flex;gap:8px;align-items:center}
-.help{padding:4px 14px;font-size:14px;color:var(--dim)}.help code{color:var(--fg);font-size:13px}
+.help{padding:4px 14px;font-size:14px;color:var(--dim)}.help summary{min-height:44px;line-height:44px;font-weight:600}.help code{color:var(--fg);font-size:13px}
 #setup{height:100%;overflow-y:auto;padding:24px 18px}
 #setup h1{font-size:26px;margin:0 0 8px}#setup p{color:var(--dim)}#dirs{margin:12px -18px}
 .stick{position:sticky;bottom:-24px;background:var(--bg);padding:10px 0 24px;display:flex;gap:8px}.stick .primary{flex:1}
@@ -58,7 +58,8 @@ button:active{border-color:var(--acc)}
 .pane img,.pane video{width:100%;height:100%;object-fit:contain;transform-origin:50% 50%}
 .pane p{position:absolute;color:var(--dim);padding:30px;text-align:center}
 .hud{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px;background:#1d2021cc}
-.hud button{background:#3c3836cc}.hud .primary{background:var(--acc)}#play,#mute{filter:grayscale(1)}#bot{bottom:0;flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.hud button{background:#3c3836cc}#tools button{min-width:48px;padding:0 12px}#tools svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hud .primary{background:var(--acc)}#play,#mute{filter:grayscale(1)}#bot{bottom:0;flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 #bot{transition:opacity .12s}#bot.wait{opacity:0;visibility:hidden}
 #pos{flex:1;text-align:center;font-size:14px}
 #vid,#tools{display:flex;flex:1 1 100%;align-items:center;gap:8px}#seek{flex:1;height:44px;accent-color:var(--acc);min-width:0}#time{font-size:13px;font-variant-numeric:tabular-nums}
@@ -74,7 +75,7 @@ button:active{border-color:var(--acc)}
 </div>
 <div id="view" hidden><div id="track"></div>
   <div id="bot" class="hud"><div id="vid"><button id="play" aria-label="Play or pause">⏸</button><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek"><span id="time"></span><button id="mute" aria-label="Mute">🔇</button></div>
-    <div id="tools"><button id="tagbtn">Tags</button><button id="viewsel"></button><button id="viewsend">Share</button><span id="pos"></span><button id="close" aria-label="Close">✕</button></div></div>
+    <div id="tools"><button id="viewsend" aria-label="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.7l7.6-4.4M8.2 13.3l7.6 4.4"/></svg></button><button id="close" aria-label="Close">✕</button><span id="pos"></span><button id="viewsel"></button><button id="tagbtn" aria-label="Tags"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5z"/><circle cx="8.3" cy="8.3" r="1.2"/></svg></button></div></div>
 </div>
 <div id="shade" class="shade" hidden><div class="sheet" id="sheet"></div></div>
 <script>
@@ -371,7 +372,7 @@ let pullY=null,pulled=0;
 function pull(d){pulled=d;const p=$('pull');p.hidden=d<20;p.className=d>=90?'go':'';p.textContent=d>=90?'Release to update':'Pull to update';p.style.transform=`translate(-50%,${Math.min(d,130)/3}px)`}
 $('grid').addEventListener('touchstart',e=>{pullY=e.touches.length===1&&$('grid').scrollTop<=0?e.touches[0].clientY:null;pull(0)},{passive:true});
 $('grid').addEventListener('touchmove',e=>{if(pullY===null)return;if(drag||$('grid').scrollTop>0||e.touches.length>1){pullY=null;pull(0)}else pull(e.touches[0].clientY-pullY)},{passive:true});
-$('grid').addEventListener('touchend',()=>{const go=pullY!==null&&pulled>=90;pullY=null;pull(0);if(go){unhide();scan()}});
+$('grid').addEventListener('touchend',()=>{const go=pullY!==null&&pulled>=90;pullY=null;pull(0);if(go){Native.buzz();unhide();scan()}});
 $('grid').addEventListener('touchcancel',()=>{pullY=null;pull(0)});
 $('grid').addEventListener('contextmenu',e=>e.preventDefault());
 $('grid').addEventListener('click',e=>{
@@ -415,7 +416,7 @@ $('menu').onclick=()=>{
     const u=preset&&ix.files.length?search(ix,preset).unknown:[];
     warn.textContent=u.length?'No tag matches '+u.map(x=>'“'+x+'”').join(', ')+', so that part has no effect.':'Filled in each time the app starts.'};
   inp.oninput=savePreset;inp.onkeydown=e=>{if(e.key==='Enter')inp.blur()};savePreset();
-  const help=el('div',{className:'help'});
+  const help=el('details',{className:'help'},el('summary',{textContent:'Search syntax'}));
   for(const[c,t]of[['blue_eyes cat','both tags'],['-comic','without this tag'],['(cat OR dog)','either tag'],['creator:*','wildcards'],['"tag with spaces"','instead of _'],['system:video','also image, untagged'],['system:tags>20','also < and ='],['system:ext=svg','file type']])
     help.append(el('div',{},el('code',{textContent:c}),'  '+t));
   sheet(pick('Sort',Object.entries(SORTS),sort,v=>{sort=v;seed=Math.random();store.set('sort',v);refresh()}),
@@ -425,7 +426,7 @@ $('menu').onclick=()=>{
     pick('Filenames when sharing',[['1','Hidden'],['','Shown']],hideNames?'1':'',v=>{hideNames=!!v;store.set('hideNames',hideNames)}),
     hidden.size?el('div',{className:'set'},hidden.size.toLocaleString()+' hidden until the next search',el('button',{textContent:'Show',onclick:()=>{hidden.clear();closeSheet();refresh(false)}})):'',
     el('h2',{textContent:'Default search'}),el('div',{className:'set'},inp,el('button',{textContent:'Use current',onclick:()=>{inp.value=$('q').value.trim();savePreset()}})),warn,
-    el('h2',{textContent:'Search'}),help,
+    help,
     el('h2',{textContent:ix.tags.length.toLocaleString()+' tags'+(ix.bad?' · '+ix.bad+' unreadable sidecars':'')}),el('h2',{id:'thumbinfo',textContent:'Counting thumbnails…',style:'white-space:pre-line'}));
   Native.thumbInfo(); // answers through onNative, because counting thousands of files takes a while
 };

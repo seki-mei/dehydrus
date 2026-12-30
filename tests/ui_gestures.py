@@ -1,7 +1,7 @@
 import asyncio,os,json,urllib.parse,mimetypes
 from playwright.async_api import async_playwright
 H='https://dehydrus.invalid';R='export';IDX=open('index.json').read()
-MOCK='''window.L=[];window.S={ok:false,root:''};window.Native={pick:()=>window.ASK||'',send:(p,h)=>L.push(['send',JSON.parse(p),h]),allowed:()=>S.ok,root:()=>S.root,immersive:x=>L.push('imm'+x),requestAccess(){S.ok=true;setTimeout(()=>onNative('resume',''))},
+MOCK='''window.L=[];window.S={ok:false,root:''};window.Native={buzz:()=>L.push('buzz'),pick:()=>window.ASK||'',send:(p,h)=>L.push(['send',JSON.parse(p),h]),allowed:()=>S.ok,root:()=>S.root,immersive:x=>L.push('imm'+x),requestAccess(){S.ok=true;setTimeout(()=>onNative('resume',''))},
 dirs:p=>p===''?'/storage/emulated/0\\n/storage/AB-12':p==='/storage/emulated/0'?p+'/DCIM\\n'+p+'/hydrus':'',setRoot(p){S.root=p},thumbInfo(){setTimeout(()=>onNative('thumbinfo','5 thumbnails saved'),50)},saveThumb(p,d){L.push(['save',p,d])},scan(){setTimeout(()=>onNative('progress','250'),20);setTimeout(()=>onNative('scanned',''),60)}};'''
 async def route(r):
     u=urllib.parse.urlparse(r.request.url);p=urllib.parse.unquote(u.path)

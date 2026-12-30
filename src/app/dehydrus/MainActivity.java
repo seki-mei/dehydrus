@@ -11,6 +11,7 @@ import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.*;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.*;
@@ -277,6 +278,11 @@ public class MainActivity extends Activity {
                 emit("thumbinfo", ok + " thumbnails saved" + (none > 0 ? ", " + none + " not possible" : "")
                     + (thumbs.problem.isEmpty() ? "" : "\nLast problem: " + thumbs.problem));
             }}, "count").start();
+        }
+
+        /** The same short vibration as a long press. */
+        @JavascriptInterface public void buzz() {
+            runOnUiThread(new Runnable() { @Override public void run() { web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); } });
         }
 
         @JavascriptInterface public void immersive(final boolean on) {

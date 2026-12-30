@@ -4,7 +4,7 @@ Read-only Android tag browser for a Hydrus Network export folder. See README.md 
 ## Rules
 - Never write to the export folder. No INTERNET permission.
 - `dehydrus.jks` is the signing key. Never commit it. Builds signed with another key can't update an installed app.
-- Raise `versionCode` and `versionName` in `AndroidManifest.xml` for every build that gets installed.
+- Raise `versionCode` and `versionName` in `AndroidManifest.xml` for every build that gets installed. `build.sh` puts the version in the APK's filename; keep it there when handing the file over.
 - No frameworks or build system: one HTML file, a few Java files, `build.sh`.
 
 ## Building
