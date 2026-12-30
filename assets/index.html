@@ -13,7 +13,7 @@ button,input,select{font:inherit;color:inherit}
 button{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px}
 button:active{border-color:var(--acc)}
 .primary{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
-#main{height:100%;display:flex;flex-direction:column}
+#main{position:relative;height:100%;display:flex;flex-direction:column}
 #grid{flex:1;overflow-y:auto;position:relative;min-height:0}
 #grid .t{position:absolute;contain:strict;overflow:hidden;background:var(--tile)}
 .t img{width:100%;height:100%;object-fit:cover;display:block}
@@ -24,7 +24,9 @@ button:active{border-color:var(--acc)}
 .t.armed{filter:brightness(1.35)}
 .t.on::after{content:'✓';position:absolute;left:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--bg);font-size:14px;font-weight:700;line-height:22px;text-align:center}
 #selbar{display:flex;align-items:center;gap:8px;padding:6px 8px 0}#selcount{flex:1;font-size:14px}
-button:disabled{opacity:.4}
+#selbar button{padding:0 12px}button:disabled{opacity:.4}
+#pull{position:absolute;left:50%;top:0;z-index:5;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:14px;color:var(--dim);pointer-events:none}
+#pull.go{background:var(--acc);border-color:var(--acc);color:var(--bg)}
 .t b{position:absolute;right:4px;bottom:4px;background:#1d2021cc;border-radius:4px;padding:0 5px;font-size:11px;font-weight:600}
 #note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:32px;color:var(--dim);pointer-events:none;white-space:pre-line;overflow-wrap:anywhere}
 #info{display:flex;justify-content:space-between;gap:12px;padding:5px 12px 0;font-size:13px;color:var(--dim)}
@@ -57,14 +59,16 @@ button:disabled{opacity:.4}
 .pane p{position:absolute;color:var(--dim);padding:30px;text-align:center}
 .hud{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px;background:#1d2021cc}
 .hud button{background:#3c3836cc}#play,#mute{filter:grayscale(1)}#bot{bottom:0;flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#bot{transition:opacity .12s}#bot.wait{opacity:0;visibility:hidden}
 #pos{flex:1;text-align:center;font-size:14px}
 #vid,#tools{display:flex;flex:1 1 100%;align-items:center;gap:8px}#seek{flex:1;height:44px;accent-color:var(--acc);min-width:0}#time{font-size:13px;font-variant-numeric:tabular-nums}
 </style></head><body>
 <div id="setup" hidden></div>
 <div id="main" hidden>
+  <div id="pull" hidden></div>
   <div id="grid"><div id="space"></div><div id="note"></div></div>
   <div id="sug" hidden></div>
-  <div id="selbar" hidden><button id="unsel" aria-label="Clear selection">✕</button><span id="selcount"></span><button id="hide">Hide</button><button id="send" class="primary">Share</button></div>
+  <div id="selbar" hidden><button id="unsel" aria-label="Clear selection">✕</button><span id="selcount"></span><button id="all"></button><button id="hide">Hide</button><button id="send" class="primary">Share</button></div>
   <div id="info"><span id="count"></span><span id="stat"></span></div>
   <div id="bar"><div id="box"><input id="q" type="text" placeholder="blue_eyes -comic (cat OR dog)" aria-label="Search tags" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="clear" aria-label="Clear search" hidden>✕</button></div><button id="menu" aria-label="Menu">☰</button></div>
 </div>
@@ -242,7 +246,10 @@ function refresh(top=true){
   $('clear').hidden=!$('q').value;if(top)$('grid').scrollTop=0;
   draw(true);showStatus();
 }
+const allOn=()=>results.length>0&&results.every(f=>sel.has(f.path));
+function showAll(){$('all').hidden=single;$('all').disabled=!results.length;$('all').textContent=allOn()?'None':'All';$('all').ariaLabel=allOn()?'Unselect all results':'Select all results'}
 function showStatus(){
+  showAll();
   $('count').textContent=results.length.toLocaleString()+' of '+ix.files.length.toLocaleString()+(hidden.size?' · '+hidden.size.toLocaleString()+' hidden':'')+(folder?' · '+folder:'');
   $('stat').textContent=scanMsg||thumbMsg;
   $('note').textContent=results.length?'':!ix.files.length?(scanning?'Reading your export…':'No images found in this folder.'):
@@ -316,11 +323,13 @@ function toggle(f){if(!sel.delete(f.path))sel.add(f.path);showSel()}
 function showSel(){
   const n=sel.size;$('grid').classList.toggle('selecting',selecting());$('selbar').hidden=!selecting();
   $('selcount').textContent=n?n.toLocaleString()+' selected':single?'Tap an image to use it':'Tap to select';
-  $('unsel').hidden=!n;$('hide').hidden=picking;$('send').hidden=single;$('send').textContent=picking?'Done':'Share';$('send').disabled=!n;
+  $('unsel').hidden=!n;$('hide').hidden=picking;$('send').hidden=single;$('send').textContent=picking?'Done':'Share';$('send').disabled=!n;showAll();
   draw();if(V.open)drawHud();
 }
 const clearSel=()=>{sel.clear();showSel()},send=paths=>Native.send(JSON.stringify(paths),hideNames);
-$('unsel').onclick=clearSel;$('send').onclick=()=>send([...sel]);
+$('unsel').onclick=clearSel;$('all').onclick=()=>{const on=allOn();for(const f of results)on?sel.delete(f.path):sel.add(f.path);showSel()};
+$('send').onclick=()=>send([...sel]);
+function unhide(){if(hidden.size){hidden.clear();refresh()}}
 $('hide').onclick=()=>{for(const p of sel)hidden.add(p);clearSel();refresh(false)};
 let hold=0,held=false,holdX=0,holdY=0,drag=null;
 const letGo=()=>clearTimeout(hold);
@@ -357,6 +366,13 @@ $('grid').addEventListener('touchmove',e=>{if(drag&&e.cancelable)e.preventDefaul
 $('grid').addEventListener('pointerup',e=>{if(!e.isPrimary)return;letGo();const d=drag;endDrag();if(d&&d.view&&!d.moved)openView(d.from)});
 $('grid').addEventListener('pointercancel',e=>{if(e.isPrimary){letGo();endDrag()}});
 $('grid').addEventListener('scroll',letGo,{passive:true});
+/* Pulling down at the top brings hidden files back and rescans. */
+let pullY=null,pulled=0;
+function pull(d){pulled=d;const p=$('pull');p.hidden=d<20;p.className=d>=90?'go':'';p.textContent=d>=90?'Release to update':'Pull to update';p.style.transform=`translate(-50%,${Math.min(d,130)/3}px)`}
+$('grid').addEventListener('touchstart',e=>{pullY=e.touches.length===1&&$('grid').scrollTop<=0?e.touches[0].clientY:null;pull(0)},{passive:true});
+$('grid').addEventListener('touchmove',e=>{if(pullY===null)return;if(drag||$('grid').scrollTop>0||e.touches.length>1){pullY=null;pull(0)}else pull(e.touches[0].clientY-pullY)},{passive:true});
+$('grid').addEventListener('touchend',()=>{const go=pullY!==null&&pulled>=90;pullY=null;pull(0);if(go){unhide();scan()}});
+$('grid').addEventListener('touchcancel',()=>{pullY=null;pull(0)});
 $('grid').addEventListener('contextmenu',e=>e.preventDefault());
 $('grid').addEventListener('click',e=>{
   if(held){held=false;return}
@@ -381,7 +397,7 @@ function tagRow(t){const s=el('span',{textContent:t.norm});s.style.color=COLORS[
 $('sug').addEventListener('mousedown',e=>e.preventDefault());
 $('q').addEventListener('input',typed);$('q').addEventListener('focus',suggestions);
 $('q').addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==$('q'))$('sug').hidden=true},150));
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter')$('q').blur()});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){$('q').blur();unhide()}});
 $('clear').onclick=()=>{$('q').value='';refresh();$('q').focus();suggestions()};
 const presetText=()=>preset.trim()?preset.trim()+' ':'';
 const both=(a,b)=>(a=a.trim())?(tokenize(a).some(t=>t.k==='|')?'('+a+')':a)+' '+b:b; // keeps "cat OR dog" together
@@ -410,7 +426,8 @@ $('menu').onclick=()=>{
     hidden.size?el('div',{className:'set'},hidden.size.toLocaleString()+' hidden until the next search',el('button',{textContent:'Show',onclick:()=>{hidden.clear();closeSheet();refresh(false)}})):'',
     el('h2',{textContent:'Default search'}),el('div',{className:'set'},inp,el('button',{textContent:'Use current',onclick:()=>{inp.value=$('q').value.trim();savePreset()}})),warn,
     el('h2',{textContent:'Search'}),help,
-    el('h2',{textContent:ix.tags.length.toLocaleString()+' tags'+(ix.bad?' · '+ix.bad+' unreadable sidecars':'')}),el('h2',{textContent:Native.thumbInfo(),style:'white-space:pre-line'}));
+    el('h2',{textContent:ix.tags.length.toLocaleString()+' tags'+(ix.bad?' · '+ix.bad+' unreadable sidecars':'')}),el('h2',{id:'thumbinfo',textContent:'Counting thumbnails…',style:'white-space:pre-line'}));
+  Native.thumbInfo(); // answers through onNative, because counting thousands of files takes a while
 };
 function tagSheet(f){
   const g=new Map();for(const t of f.tags){if(!g.has(t.ns))g.set(t.ns,[]);g.get(t.ns).push(t)}
@@ -456,7 +473,11 @@ function show(i){
 }
 function drawHud(){$('bot').hidden=!hud;$('vid').hidden=!results[V.i].video;
   const on=sel.has(results[V.i].path),b=$('viewsel');b.textContent=single?'Use':on?'✓':'○';b.ariaLabel=single?'':on?'Unselect':'Select';b.className=on||single?'primary':'';$('viewsend').hidden=picking}
-function openView(i){V.open=true;hud=true;$('view').hidden=false;Native.immersive(true);show(i)}
+/* Hiding the system bars resizes the page a moment later. The toolbar waits for that, or it would jump. */
+let calm=0;
+const calmDown=ms=>{clearTimeout(calm);calm=setTimeout(()=>{calm=0;$('bot').classList.remove('wait')},ms)};
+addEventListener('resize',()=>{if(calm)calmDown(120)});
+function openView(i){V.open=true;hud=true;$('bot').classList.add('wait');calmDown(500);$('view').hidden=false;Native.immersive(true);show(i)}
 function closeView(){
   if(!V.open)return;V.open=false;panes.forEach(stopVideo);panes=[];$('track').replaceChildren();$('view').hidden=true;Native.immersive(false);
   const g=$('grid'),s=g.clientWidth/cols,y=Math.floor(V.i/cols)*s;if(y<g.scrollTop||y+s>g.scrollTop+g.clientHeight)g.scrollTop=y-g.clientHeight/2;
@@ -546,6 +567,7 @@ async function start(){
 window.onNative=(type,data)=>{
   if(type==='resume'){if(!$('setup').hidden){if(!changing&&Native.allowed()&&Native.root())start();else setup(changing)}else if(!Native.allowed())setup();return}
   if(type==='progress')scanMsg='Scanning… '+(+data).toLocaleString();
+  if(type==='thumbinfo'){const e=$('thumbinfo');if(e)e.textContent=data;return}
   if(type==='thumbs'){thumbMsg=data&&'Making thumbnails '+data;$('stat').textContent=scanMsg||thumbMsg;return}
   if(type==='scanned'){scanning=false;scanMsg='';load().then(showStatus)}
   if(type==='error'){scanning=false;scanMsg=data}

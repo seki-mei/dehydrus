@@ -6,7 +6,7 @@ async def main():
     b=await pw.chromium.launch();c=await b.new_context(viewport={'width':360,'height':740},device_scale_factor=1,has_touch=True,is_mobile=True)
     p=await c.new_page();errs=[];p.on('pageerror',lambda e:errs.append(str(e)));ev=p.evaluate
     await p.add_init_script("window.ASK=sessionStorage.ASK||''");await p.add_init_script(MOCK+"S.ok=true;S.root='/x';");await p.route('**/*',route)
-    cd=await c.new_cdp_session(p)
+    p.set_default_timeout(5000);cd=await c.new_cdp_session(p)
     async def boot(ask=''):
         await p.goto(H+'/index.html');await ev("a=>{sessionStorage.ASK=a}",ask);await p.goto(H+'/index.html');await p.wait_for_selector('.t img');await p.wait_for_timeout(300)
     async def hold(i):
@@ -41,6 +41,27 @@ async def main():
     await cd.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':200,'y':400}]})
     for k in range(12):await cd.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':200,'y':400-k*15}]});await p.wait_for_timeout(50)
     await cd.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});ck('slow scroll does not select',await N()==0 and await ev("$('grid').scrollTop")>50)
+    # all, enter, pull, menu, toolbar
+    await ev("setQuery('cat');$('grid').scrollTop=0");await hold(0);n=await ev('results.length');await p.tap('#all');ck('all selects the results',await N()==n and await text('#all')=='None',await N())
+    w=await ev("[...document.querySelectorAll('#selbar>*')].every(e=>e.getBoundingClientRect().right<=360)&&$('selbar').offsetHeight<60");ck('selection bar fits',w)
+    if os.environ.get('SHOT'):await p.screenshot(path=os.environ['SHOT']+'/all.png')
+    await ev("setQuery('dog')");ck('label follows the search',await text('#all')=='All');await ev("setQuery('cat')");await p.tap('#all');ck('none unselects them',await N()==0 and await ev("$('selbar').hidden"))
+    await hold(0);await p.tap('#hide');await p.tap('#q');await p.keyboard.press('Enter');ck('enter on the same query unhides',await ev('results.length')==n and not await ev('hidden.size'))
+    async def pull(y,shot=False):
+        T=lambda t,*q:cd.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':x,'y':y} for x,y in q]})
+        await T('touchStart',(180,150))
+        for k in range(1,9):await T('touchMove',(180,150+y*k/8));await p.wait_for_timeout(16)
+        t=await ev("$('pull').hidden?'':$('pull').textContent")
+        if shot and os.environ.get('SHOT'):await p.screenshot(path=os.environ['SHOT']+'/pull.png')
+        await T('touchEnd');await p.wait_for_timeout(60);return t
+    await p.wait_for_timeout(200);await hold(0);await p.tap('#hide');await ev('window.SC=0;const _s=Native.scan;Native.scan=()=>{SC++;_s()};0')
+    t=await pull(60);ck('short pull does nothing',t=='Pull to update' and await ev('hidden.size===1&&SC===0&&$("pull").hidden'),t)
+    t=await pull(200,True);ck('pull unhides and rescans',t=='Release to update' and await ev('hidden.size===0&&SC===1&&$("pull").hidden'),t)
+    await p.wait_for_timeout(200);await hold(0);await p.tap('#hide');await ev("$('grid').scrollTop=600");await p.wait_for_timeout(200);await pull(200);ck('only from the top',await ev('hidden.size===1&&SC===1'))
+    await p.wait_for_timeout(800);await p.tap('#menu');ck('menu opens before the count is in',await text('#thumbinfo')=='Counting thumbnails…');await p.wait_for_timeout(100);ck('count arrives',await text('#thumbinfo')=='5 thumbnails saved');await ev("closeSheet();setQuery('')")
+    vis=lambda:ev("getComputedStyle($('bot')).visibility")
+    await ev('openView(3)');v=await vis();await p.set_viewport_size({'width':360,'height':800});await p.wait_for_timeout(60);v2=await vis();await p.wait_for_timeout(250);ck('toolbar waits for the resize',[v,v2,await vis()]==['hidden','hidden','visible'],[v,v2])
+    await ev('closeView()');await p.set_viewport_size({'width':360,'height':740});await ev('openView(3)');await p.wait_for_timeout(700);ck('and shows without one',await vis()=='visible');await ev('closeView()')
     # hold, then drag
     async def drag(i,*to,rest=0):
         T=lambda t,*q:cd.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':x,'y':y} for x,y in q]})

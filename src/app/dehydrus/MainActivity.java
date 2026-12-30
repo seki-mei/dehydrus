@@ -268,13 +268,15 @@ public class MainActivity extends Activity {
             } catch (Exception e) { /* recorded in thumbs.problem; it will be drawn again next time */ }
         }
 
-        /** One line for the menu: how many thumbnails are stored, how many can't be made, and the last error. */
-        @JavascriptInterface public String thumbInfo() {
-            int ok = 0, none = 0;
-            File[] l = new File(getFilesDir(), "thumbs").listFiles();
-            if (l != null) for (File f : l) if (f.length() > 0) ok++; else none++;
-            return ok + " thumbnails saved" + (none > 0 ? ", " + none + " not possible" : "")
-                + (thumbs.problem.isEmpty() ? "" : "\nLast problem: " + thumbs.problem);
+        /** For the menu: how many thumbnails are stored, how many can't be made, and the last error. */
+        @JavascriptInterface public void thumbInfo() {
+            new Thread(new Runnable() { @Override public void run() { // checking every file's size is slow, and the page waits for bridge calls
+                int ok = 0, none = 0;
+                File[] l = new File(getFilesDir(), "thumbs").listFiles();
+                if (l != null) for (File f : l) if (f.length() > 0) ok++; else none++;
+                emit("thumbinfo", ok + " thumbnails saved" + (none > 0 ? ", " + none + " not possible" : "")
+                    + (thumbs.problem.isEmpty() ? "" : "\nLast problem: " + thumbs.problem));
+            }}, "count").start();
         }
 
         @JavascriptInterface public void immersive(final boolean on) {

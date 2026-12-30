@@ -23,6 +23,8 @@ Read-only Android tag browser for a Hydrus Network export folder. See README.md 
 - Tags are compared lowercase with `_` equal to space. Parentheses only group at the start of a token, so `saber_(fate)` is one tag.
 - Files given to other apps go through `FileProvider` as a random token, never a path: paths and filenames contain tags. The token records live in the app's own storage.
 - Selected and hidden files are kept by path. Ids change with every rescan.
+- `Native` calls block the page until they return. Anything slow runs on a thread and answers with `emit()`.
+- Entering the viewer resizes the page when the system bars go. The toolbar stays invisible until that settles.
 
 ## Theme
 Gruvbox dark. Colours are CSS variables at the top of `index.html`; the same background is in `res/values/styles.xml` and `MainActivity.open()`.
