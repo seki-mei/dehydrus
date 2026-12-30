@@ -369,10 +369,10 @@ $('grid').addEventListener('pointercancel',e=>{if(e.isPrimary){letGo();endDrag()
 $('grid').addEventListener('scroll',letGo,{passive:true});
 /* Pulling down at the top brings hidden files back and rescans. */
 let pullY=null,pulled=0;
-function pull(d){pulled=d;const p=$('pull');p.hidden=d<20;p.className=d>=90?'go':'';p.textContent=d>=90?'Release to update':'Pull to update';p.style.transform=`translate(-50%,${Math.min(d,130)/3}px)`}
+function pull(d){if(d>=90&&pulled<90)Native.buzz();pulled=d;const p=$('pull');p.hidden=d<20;p.className=d>=90?'go':'';p.textContent=d>=90?'Release to update':'Pull to update';p.style.transform=`translate(-50%,${Math.min(d,130)/3}px)`}
 $('grid').addEventListener('touchstart',e=>{pullY=e.touches.length===1&&$('grid').scrollTop<=0?e.touches[0].clientY:null;pull(0)},{passive:true});
 $('grid').addEventListener('touchmove',e=>{if(pullY===null)return;if(drag||$('grid').scrollTop>0||e.touches.length>1){pullY=null;pull(0)}else pull(e.touches[0].clientY-pullY)},{passive:true});
-$('grid').addEventListener('touchend',()=>{const go=pullY!==null&&pulled>=90;pullY=null;pull(0);if(go){Native.buzz();unhide();scan()}});
+$('grid').addEventListener('touchend',()=>{const go=pullY!==null&&pulled>=90;pullY=null;pull(0);if(go){unhide();scan()}});
 $('grid').addEventListener('touchcancel',()=>{pullY=null;pull(0)});
 $('grid').addEventListener('contextmenu',e=>e.preventDefault());
 $('grid').addEventListener('click',e=>{
