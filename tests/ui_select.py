@@ -21,7 +21,7 @@ async def main():
     await tap(1);await tap(2);await tap(2);ck('tap toggles',await ev('[...sel].join()===[results[4].path,results[1].path].join()'))
     await p.wait_for_timeout(50);await tap(5,'.eye');ck('⤢ views, selection kept',await ev('V.open&&V.i===5')and await N()==2)
     w=await ev("[...document.querySelectorAll('#tools>*')].every(e=>e.getBoundingClientRect().right<=360)&&$('pos').scrollWidth<=$('pos').clientWidth");ck('toolbar fits, at the bottom',w and await ev("$('bot').getBoundingClientRect().bottom===innerHeight&&$('vid').hidden"))
-    await p.tap('#viewsel');ck('select in viewer',await N()==3 and await text('#viewsel')=='✓')
+    await p.tap('#viewsel');ck('select in viewer',await N()==3 and await text('#viewsel')=='✓' and await ev("getComputedStyle($('viewsel')).backgroundColor")=='rgb(251, 241, 199)')
     await p.tap('#viewsend');ck('viewer shares only its image',await sent()==['send',[await ev('results[5].path')],True],await sent())
     if os.environ.get('SHOT'):await p.wait_for_timeout(300);await p.screenshot(path=os.environ['SHOT']+'/view.png')
     await p.tap('#close');ck('still selected after closing',await N()==3)
