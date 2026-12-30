@@ -16,6 +16,7 @@ Raise `android:versionCode` in `AndroidManifest.xml` for each release.
 
 ## Selecting, sharing, picking
 - Hold a thumbnail to start selecting, then tap others. ⤢ or holding opens the viewer without losing the selection.
+- Hold and then drag to select everything from the held thumbnail to your finger. If the held one was already selected, this unselects.
 - Hide removes the selected files from view until the next search or restart. The menu can bring them back sooner.
 - Other apps see `image.jpg` instead of the real filename, unless that is changed in the menu. Metadata inside the file is not touched.
 - Dehydrus is offered when an app opens a gallery or file chooser. Android's own photo picker can't list other apps.

@@ -21,6 +21,7 @@ button:active{border-color:var(--acc)}
 .eye{display:none;position:absolute;right:0;top:0;width:min(44px,45%);height:min(44px,45%);align-items:center;justify-content:center;font-style:normal;text-shadow:0 0 4px #000,0 0 2px #000}
 .selecting .eye{display:flex}
 .t.on img{opacity:.55}.t.on{outline:3px solid var(--acc);outline-offset:-3px}
+.t.armed{filter:brightness(1.35)}
 .t.on::after{content:'✓';position:absolute;left:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--bg);font-size:14px;font-weight:700;line-height:22px;text-align:center}
 #selbar{display:flex;align-items:center;gap:8px;padding:6px 8px 0}#selcount{flex:1;font-size:14px}
 button:disabled{opacity:.4}
@@ -55,9 +56,9 @@ button:disabled{opacity:.4}
 .pane img,.pane video{width:100%;height:100%;object-fit:contain;transform-origin:50% 50%}
 .pane p{position:absolute;color:var(--dim);padding:30px;text-align:center}
 .hud{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px;background:#1d2021cc}
-.hud button{background:#3c3836cc}#play,#mute{filter:grayscale(1)}#top{top:0;padding-top:calc(10px + env(safe-area-inset-top))}#bot{bottom:0;flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.hud button{background:#3c3836cc}#play,#mute{filter:grayscale(1)}#bot{bottom:0;flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 #pos{flex:1;text-align:center;font-size:14px}
-#vid{display:flex;flex:1 1 100%;align-items:center;gap:8px}#seek{flex:1;height:44px;accent-color:var(--acc);min-width:0}#time{font-size:13px;font-variant-numeric:tabular-nums}
+#vid,#tools{display:flex;flex:1 1 100%;align-items:center;gap:8px}#seek{flex:1;height:44px;accent-color:var(--acc);min-width:0}#time{font-size:13px;font-variant-numeric:tabular-nums}
 </style></head><body>
 <div id="setup" hidden></div>
 <div id="main" hidden>
@@ -68,8 +69,8 @@ button:disabled{opacity:.4}
   <div id="bar"><div id="box"><input id="q" type="text" placeholder="blue_eyes -comic (cat OR dog)" aria-label="Search tags" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="clear" aria-label="Clear search" hidden>✕</button></div><button id="menu" aria-label="Menu">☰</button></div>
 </div>
 <div id="view" hidden><div id="track"></div>
-  <div id="top" class="hud"><button id="close" aria-label="Close">✕</button><span id="pos"></span><button id="viewsend">Share</button><button id="viewsel"></button><button id="tagbtn">Tags</button></div>
-  <div id="bot" class="hud"><div id="vid"><button id="play" aria-label="Play or pause">⏸</button><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek"><span id="time"></span><button id="mute" aria-label="Mute">🔇</button></div></div>
+  <div id="bot" class="hud"><div id="vid"><button id="play" aria-label="Play or pause">⏸</button><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek"><span id="time"></span><button id="mute" aria-label="Mute">🔇</button></div>
+    <div id="tools"><button id="close" aria-label="Close">✕</button><span id="pos"></span><button id="viewsend">Share</button><button id="viewsel"></button><button id="tagbtn">Tags</button></div></div>
 </div>
 <div id="shade" class="shade" hidden><div class="sheet" id="sheet"></div></div>
 <script>
@@ -234,6 +235,7 @@ function sorted(a){
   return a.sort((x,y)=>c(x,y)||x.id-y.id);
 }
 function refresh(top=true){
+  endDrag(); // positions are about to change
   const r=search(ix,$('q').value);unknown=r.unknown;
   const now=$('q').value.trim()+'\n'+folder;if(now!==hiddenFor){hiddenFor=now;hidden.clear()} // a new search brings hidden files back
   results=sorted(r.files.filter(f=>(!folder||f.dir===folder||f.dir.startsWith(folder+'/'))&&!hidden.has(f.path)&&(!picking||accepts(ask.slice(1),mime(f)))));
@@ -307,7 +309,8 @@ $('grid').addEventListener('scroll',()=>{
   clearTimeout(settle);settle=setTimeout(()=>{fast=false;draw()},90);
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()});
 },{passive:true});
-/* Hold a thumbnail to start selecting. While selecting, a tap selects; ⤢ or holding opens the viewer and keeps the selection. */
+/* Hold a thumbnail to start selecting. While selecting, a tap selects, and ⤢ or holding opens the viewer and keeps the selection.
+   Holding and then dragging selects everything from the held thumbnail to the finger, or unselects if the held one was selected. */
 const selecting=()=>picking||sel.size>0;
 function toggle(f){if(!sel.delete(f.path))sel.add(f.path);showSel()}
 function showSel(){
@@ -319,14 +322,41 @@ function showSel(){
 const clearSel=()=>{sel.clear();showSel()},send=paths=>Native.send(JSON.stringify(paths),hideNames);
 $('unsel').onclick=clearSel;$('send').onclick=()=>send([...sel]);
 $('hide').onclick=()=>{for(const p of sel)hidden.add(p);clearSel();refresh(false)};
-let hold=0,held=false,holdX=0,holdY=0;
+let hold=0,held=false,holdX=0,holdY=0,drag=null;
 const letGo=()=>clearTimeout(hold);
+function indexAt(x,y){
+  const g=$('grid'),b=g.getBoundingClientRect(),step=(g.clientWidth+2)/cols,c=Math.min(cols-1,Math.max(0,Math.floor((x-b.left)/step)));
+  return Math.min(results.length-1,Math.max(0,Math.floor((Math.min(b.bottom,Math.max(b.top,y))-b.top+g.scrollTop)/step))*cols+c);
+}
+function paint(){ // starts from the selection before the drag, so dragging back undoes
+  const d=drag,i=indexAt(d.x,d.y);if(i===d.i)return;d.i=i;
+  sel.clear();for(const p of d.base)sel.add(p);
+  for(let k=d.from,s=Math.sign(i-k)||1;;k+=s){const p=results[k].path;d.on?sel.add(p):sel.delete(p);if(k===i)break}
+  showSel();
+}
+function dragScroll(){ // keeps scrolling while the finger rests near the top or bottom edge
+  if(!drag)return;const g=$('grid'),b=g.getBoundingClientRect(),y=drag.y,d=y<b.top+60?y-b.top-60:y>b.bottom-60?y-b.bottom+60:0;
+  if(d){g.scrollTop+=Math.min(24,Math.max(-24,d/3));paint()}
+  requestAnimationFrame(dragScroll);
+}
+function endDrag(){if(drag)drag.tile.classList.remove('armed');drag=null}
 $('grid').addEventListener('pointerdown',e=>{
-  letGo();held=false;const t=e.target.closest('.t');if(!t||!e.isPrimary)return;holdX=e.clientX;holdY=e.clientY;
-  hold=setTimeout(()=>{held=true;selecting()?openView(+t.dataset.i):toggle(t.f)},450);
+  if(!e.isPrimary)return;letGo();endDrag();held=false;const t=e.target.closest('.t');if(!t)return;holdX=e.clientX;holdY=e.clientY;
+  hold=setTimeout(()=>{
+    held=true;const from=+t.dataset.i;if(!t.isConnected)return;if(single){openView(from);return}
+    drag={from,i:-1,on:!sel.has(t.f.path),base:new Set(sel),x:holdX,y:holdY,moved:false,view:selecting(),tile:t};
+    if(drag.view)t.classList.add('armed');else paint();
+  },450);
 });
-$('grid').addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-holdX,e.clientY-holdY)>10)letGo()});
-for(const n of['pointerup','pointercancel','scroll'])$('grid').addEventListener(n,letGo,{passive:true});
+$('grid').addEventListener('pointermove',e=>{
+  if(!e.isPrimary)return;const far=Math.hypot(e.clientX-holdX,e.clientY-holdY)>10;
+  if(!drag){if(far)letGo();return}
+  drag.x=e.clientX;drag.y=e.clientY;if(drag.moved)paint();else if(far){drag.moved=true;paint();dragScroll()}
+});
+$('grid').addEventListener('touchmove',e=>{if(drag&&e.cancelable)e.preventDefault()},{passive:false}); // no scrolling while dragging
+$('grid').addEventListener('pointerup',e=>{if(!e.isPrimary)return;letGo();const d=drag;endDrag();if(d&&d.view&&!d.moved)openView(d.from)});
+$('grid').addEventListener('pointercancel',e=>{if(e.isPrimary){letGo();endDrag()}});
+$('grid').addEventListener('scroll',letGo,{passive:true});
 $('grid').addEventListener('contextmenu',e=>e.preventDefault());
 $('grid').addEventListener('click',e=>{
   if(held){held=false;return}
@@ -424,7 +454,7 @@ function show(i){
   $('pos').textContent=(i+1).toLocaleString()+' / '+results.length.toLocaleString();
   $('seek').value=0;$('time').textContent='';$('mute').textContent=muted?'🔇':'🔊';drawHud();
 }
-function drawHud(){$('top').hidden=!hud;$('bot').hidden=!hud||!results[V.i].video;
+function drawHud(){$('bot').hidden=!hud;$('vid').hidden=!results[V.i].video;
   const on=sel.has(results[V.i].path),b=$('viewsel');b.textContent=single?'Use':on?'✓':'○';b.ariaLabel=single?'':on?'Unselect':'Select';b.className=on||single?'primary':'';$('viewsend').hidden=picking}
 function openView(i){V.open=true;hud=true;$('view').hidden=false;Native.immersive(true);show(i)}
 function closeView(){

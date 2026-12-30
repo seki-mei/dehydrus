@@ -36,13 +36,13 @@ async def main():
         for k in range(1,9):await T('touchMove',(x,y0+(y1-y0)*k/8))
         await T('touchEnd');await p.wait_for_timeout(350)
     await p.tap('.t >> nth=4');await p.wait_for_timeout(500)
-    await dts(300,460);z=await ev('V.s');ck('slide down zooms in',2<z<4,z);ck('controls did not toggle',not await ev("$('top').hidden"));ck('same image, still open',await ev('V.open&&V.i==4'))
+    await dts(300,460);z=await ev('V.s');ck('slide down zooms in',2<z<4,z);ck('controls did not toggle',not await ev("$('bot').hidden"));ck('same image, still open',await ev('V.open&&V.i==4'))
     await dts(460,420);z2=await ev('V.s');ck('slide up zooms out',1<z2<z,z2)
     await dts(600,200);ck('zooms out to fit, stays open',await ev('V.s==1&&V.x==0&&V.open'))
     await T('touchStart',(200,300));await T('touchEnd');await p.wait_for_timeout(60);await T('touchStart',(200,300));await T('touchEnd');await p.wait_for_timeout(350);ck('plain double tap still zooms',await ev('V.s')==2.5)
     await p.touchscreen.tap(200,300);await p.touchscreen.tap(200,300);await p.wait_for_timeout(400);ck('and resets',await ev('V.s')==1)
     await T('touchStart',(300,400));[await T('touchMove',(300-k*40,400)) for k in range(1,7)];await T('touchEnd');await p.wait_for_timeout(400);ck('swipe still works',await ev('V.i')==5)
-    await p.touchscreen.tap(200,300);await p.wait_for_timeout(400);ck('single tap still toggles',await ev("$('top').hidden"));await ev('closeView()')
+    await p.touchscreen.tap(200,300);await p.wait_for_timeout(400);ck('single tap still toggles',await ev("$('bot').hidden"));await ev('closeView()')
     # default search
     async def boot():
         await p.goto(H+'/index.html');await ev("S.ok=true;S.root='/x';start()");await p.wait_for_selector('.t img');await p.wait_for_timeout(400)
