@@ -41,7 +41,7 @@ button:active{border-color:var(--acc)}
 #sug{max-height:45vh;overflow-y:auto;border-top:1px solid var(--line);background:var(--card)}
 .row{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-bottom:1px solid var(--line)}
 .row span{flex:1;overflow-wrap:anywhere;padding:8px 0}.row small{color:var(--dim)}
-.row button{min-width:44px;padding:0;background:none}.row .star{font-size:24px;line-height:1;padding-top:10px}
+.row button{min-width:44px;padding:0;background:none}
 .shade{position:fixed;inset:0;background:#0008;z-index:20;display:flex;align-items:flex-end}
 .sheet{background:var(--card);width:100%;max-height:75vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:14px 0 20px}
 .sheet h2{font-size:14px;margin:10px 14px 2px;color:var(--dim);font-weight:600;overflow-wrap:anywhere}
@@ -443,8 +443,8 @@ function tagSheet(f){
   for(const ns of[...g.keys()].sort((a,b)=>!a-!b||(a<b?-1:1))){
     if(ns)k.push(el('h2',{textContent:ns}));else if(g.size>1)k.push(el('h2',{textContent:'other'}));
     for(const t of g.get(ns).sort((a,b)=>a.sub<b.sub?-1:1)){const r=tagRow(t);const s=r.firstChild;s.textContent=t.sub;
-      s.onclick=()=>go(both(preset,asQuery(t)+' '));
-      r.append(el('button',{textContent:'+',ariaLabel:'Add to search',onclick:()=>go(both($('q').value.trim(),asQuery(t)+' '))}),el('button',{className:'star',textContent:'*',ariaLabel:'Search only this',onclick:()=>go(asQuery(t)+' ')}));k.push(r)}
+      s.onclick=()=>go(asQuery(t)+' ');
+      r.append(el('button',{textContent:'+',ariaLabel:'Add to search',onclick:()=>go(both($('q').value.trim(),asQuery(t)+' '))}));k.push(r)}
   }
   sheet(...(k.length?k:[el('h2',{textContent:'No tags'})]),el('h2',{textContent:f.path+' · '+(f.size/1048576).toFixed(1)+' MB'}));
 }

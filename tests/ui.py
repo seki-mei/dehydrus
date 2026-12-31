@@ -77,7 +77,7 @@ async def main():
     await p.wait_for_timeout(300);ck('double tap resets',await ev('V.s')==1)
     await p.touchscreen.tap(200,400);await p.wait_for_timeout(400);ck('tap hides controls',await ev("$('bot').hidden"));await p.touchscreen.tap(200,400);await p.wait_for_timeout(400)
     await p.tap('#tagbtn');await p.wait_for_timeout(100)
-    await ev("SHOWN=[...results[V.i].tags].filter(t=>!t.ns).sort((a,b)=>a.sub<b.sub?-1:1)[0];preset='-comic'");await p.tap('#sheet .row button >> nth=1');await ev("preset=''");v=await p.input_value('#q');ck('asterisk searches only that tag',v.strip()==await ev('asQuery(SHOWN)') and not await ev('V.open'),v)
+    await ev("SHOWN=[...results[V.i].tags].filter(t=>!t.ns).sort((a,b)=>a.sub<b.sub?-1:1)[0];preset='-comic'");await p.tap('#sheet .row span >> nth=0');await ev("preset=''");v=await p.input_value('#q');ck('tapping a tag searches only that tag',v.strip()==await ev('asQuery(SHOWN)') and not await ev('V.open'),v)
     await ev("setQuery('cat')");await p.tap('.t >> nth=2');await p.wait_for_timeout(200);await swipe(200,300,200,330);ck('short swipe stays',await ev('V.open'));await swipe(200,300,200,600);ck('swipe down closes',not await ev('V.open'))
     await p.tap('.t >> nth=2');await p.wait_for_timeout(200);await swipe(200,600,200,300);ck('swipe up closes',not await ev('V.open')and await ev("$('shade').hidden"))
     # typing only searches finished tags

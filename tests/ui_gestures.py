@@ -55,6 +55,7 @@ async def main():
     hid=set(await ev("search(ix,'comic').files.map(f=>encodeURI(f.path))"));ck('excluded images never requested',not[u for u in seen if any(u.split('?')[0].endswith(h) for h in hid)])
     ck('back leaves from default',not await ev('onBack()'));await ev("setQuery('cat')");ck('back returns to default',await ev("onBack()&&$('q').value=='-comic '"))
     await p.tap('#clear');ck('clear shows everything',await ev('results.length')==6003)
-    await ev("$('q').blur();preset='cat OR dog';closeSheet();tagSheet(ix.files.find(f=>f.tags.length))");await p.tap('#sheet .row span >> nth=0');ck('tapping a tag keeps the default',(await p.input_value('#q')).startswith('(cat OR dog) '),await p.input_value('#q'))
+    await ev("$('q').blur();preset='cat OR dog';closeSheet();tagSheet(ix.files.find(f=>f.tags.length))");SHOW="tagSheet(ix.files.find(f=>f.tags.length))";one=await p.inner_text('#sheet .row span >> nth=0');await p.tap('#sheet .row span >> nth=0');v=await p.input_value('#q');ck('tapping a tag searches only that',v.strip().replace('_',' ')==one,v)
+    await ev("setQuery('cat OR dog')");await ev(SHOW);ck('one button per tag',await ev("[...document.querySelectorAll('#sheet .row')].every(r=>r.querySelectorAll('button').length===1)"));await p.tap('#sheet .row button >> nth=0');w=await p.input_value('#q');ck('plus adds to the search',w=='(cat OR dog) '+v,w)
     ck('no page errors',not errs,errs[:3]);print('FAILED' if bad else 'ALL OK',bad);await b.close()
 asyncio.run(main())

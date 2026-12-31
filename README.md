@@ -16,7 +16,7 @@ Raise `android:versionCode` in `AndroidManifest.xml` for each release.
 
 ## Searching and viewing
 - The grid updates when a tag is finished: after a space, a picked suggestion, Enter, or closing the keyboard.
-- Swipe sideways for the next image, up or down to close. In the tag list, `+` adds a tag to the search and `*` searches only that tag.
+- Swipe sideways for the next image, up or down to close. In the tag list, tapping a tag searches only that tag, and `+` adds it to the search.
 
 ## Selecting, sharing, picking
 - Hold a thumbnail to start selecting, then tap others. ⤢ or holding opens the viewer without losing the selection.
