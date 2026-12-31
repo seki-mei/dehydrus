@@ -41,7 +41,7 @@ button:active{border-color:var(--acc)}
 #sug{max-height:45vh;overflow-y:auto;border-top:1px solid var(--line);background:var(--card)}
 .row{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-bottom:1px solid var(--line)}
 .row span{flex:1;overflow-wrap:anywhere;padding:8px 0}.row small{color:var(--dim)}
-.row button{min-width:44px;padding:0;background:none}
+.row button{min-width:44px;padding:0;background:none}.row .star{font-size:24px;line-height:1;padding-top:10px}
 .shade{position:fixed;inset:0;background:#0008;z-index:20;display:flex;align-items:flex-end}
 .sheet{background:var(--card);width:100%;max-height:75vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:14px 0 20px}
 .sheet h2{font-size:14px;margin:10px 14px 2px;color:var(--dim);font-weight:600;overflow-wrap:anywhere}
@@ -242,7 +242,7 @@ function sorted(a){
 function refresh(top=true){
   endDrag(); // positions are about to change
   const r=search(ix,$('q').value);unknown=r.unknown;
-  const now=$('q').value.trim()+'\n'+folder;if(now!==hiddenFor){hiddenFor=now;hidden.clear()} // a new search brings hidden files back
+  applied=$('q').value.trim();const now=applied+'\n'+folder;if(now!==hiddenFor){hiddenFor=now;hidden.clear()} // a new search brings hidden files back
   results=sorted(r.files.filter(f=>(!folder||f.dir===folder||f.dir.startsWith(folder+'/'))&&!hidden.has(f.path)&&(!picking||accepts(ask.slice(1),mime(f)))));
   $('clear').hidden=!$('q').value;if(top)$('grid').scrollTop=0;
   draw(true);showStatus();
@@ -384,8 +384,10 @@ let lastW=0;
 new ResizeObserver(()=>{const w=$('grid').clientWidth;draw(w!==lastW);lastW=w}).observe($('grid'));
 
 /* search box */
-let deb=0;
-function typed(){clearTimeout(deb);deb=setTimeout(()=>refresh(),120);suggestions()}
+/* The grid waits for a finished tag: a space, a picked suggestion, or leaving the search box. Half-typed ones would keep emptying it. */
+let applied='';
+function commit(){if($('q').value.trim()!==applied)refresh()}
+function typed(){suggestions();if(!currentToken())commit()}
 function currentToken(){const p=$('q').selectionStart;return tokenize($('q').value).find(t=>t.k==='t'&&t.start<p&&p<=t.end)}
 function suggestions(){
   const t=document.activeElement===$('q')&&currentToken(),l=t?suggest(ix,t.text):[];
@@ -395,9 +397,13 @@ function suggestions(){
     q.value=v;q.focus();q.setSelectionRange(t.start+s.length,t.start+s.length);$('sug').hidden=true;refresh()};return r}));
 }
 function tagRow(t){const s=el('span',{textContent:t.norm});s.style.color=COLORS[t.ns]||'';return el('div',{className:'row'},s,el('small',{textContent:t.files.length.toLocaleString()}))}
-$('sug').addEventListener('mousedown',e=>e.preventDefault());
+for(const id of['sug','clear'])$(id).addEventListener('mousedown',e=>e.preventDefault()); // keeps the keyboard open
+/* Closing the keyboard with Back or its own button leaves the box focused; only the page growing again gives it away. */
+let low=0;
+$('q').addEventListener('focus',()=>{low=innerHeight});
+addEventListener('resize',()=>{if(document.activeElement!==$('q'))return;low=Math.min(low,innerHeight);if(innerHeight>low+120){$('sug').hidden=true;$('q').blur()}});
 $('q').addEventListener('input',typed);$('q').addEventListener('focus',suggestions);
-$('q').addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==$('q'))$('sug').hidden=true},150));
+$('q').addEventListener('blur',commit);$('q').addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==$('q'))$('sug').hidden=true},150));
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){$('q').blur();unhide()}});
 $('clear').onclick=()=>{$('q').value='';refresh();$('q').focus();suggestions()};
 const presetText=()=>preset.trim()?preset.trim()+' ':'';
@@ -432,13 +438,13 @@ $('menu').onclick=()=>{
 };
 function tagSheet(f){
   const g=new Map();for(const t of f.tags){if(!g.has(t.ns))g.set(t.ns,[]);g.get(t.ns).push(t)}
-  const add=(t,p)=>()=>{const v=$('q').value.trim();closeSheet();closeView();setQuery(both(v,p+asQuery(t)+' '))};
+  const go=q=>{closeSheet();closeView();setQuery(q)};
   const k=[];
   for(const ns of[...g.keys()].sort((a,b)=>!a-!b||(a<b?-1:1))){
     if(ns)k.push(el('h2',{textContent:ns}));else if(g.size>1)k.push(el('h2',{textContent:'other'}));
     for(const t of g.get(ns).sort((a,b)=>a.sub<b.sub?-1:1)){const r=tagRow(t);const s=r.firstChild;s.textContent=t.sub;
-      s.onclick=()=>{closeSheet();closeView();setQuery(both(preset,asQuery(t)+' '))};
-      r.append(el('button',{textContent:'+',ariaLabel:'Add to search',onclick:add(t,'')}),el('button',{textContent:'−',ariaLabel:'Exclude from search',onclick:add(t,'-')}));k.push(r)}
+      s.onclick=()=>go(both(preset,asQuery(t)+' '));
+      r.append(el('button',{textContent:'+',ariaLabel:'Add to search',onclick:()=>go(both($('q').value.trim(),asQuery(t)+' '))}),el('button',{className:'star',textContent:'*',ariaLabel:'Search only this',onclick:()=>go(asQuery(t)+' ')}));k.push(r)}
   }
   sheet(...(k.length?k:[el('h2',{textContent:'No tags'})]),el('h2',{textContent:f.path+' · '+(f.size/1048576).toFixed(1)+' MB'}));
 }
@@ -509,7 +515,7 @@ $('track').addEventListener('pointermove',e=>{
   if(G.mode==='zoom'){zoom(G.s*Math.exp((e.clientY-G.from)/140),G.x,G.y);place()} // tap, tap and hold, slide: down zooms in, up zooms out
   else if(G.mode==='pan'){V.x=G.vx+dx;V.y=G.vy+dy;clamp();place()}
   else if(G.mode==='x')$('track').style.transform=`translateX(${results[V.i-Math.sign(dx)]?dx:dx/4}px)`;
-  else $('track').style.transform=`translateY(${dy>0?dy:dy/4}px)`;
+  else $('track').style.transform=`translateY(${dy}px)`;
 });
 const settleZoom=()=>{if(V.s<1.05){V.s=1;V.x=V.y=0;place(true)}};
 function up(e){
@@ -519,7 +525,7 @@ function up(e){
   if(g.mode==='zoom'){settleZoom();return}
   if(e.type==='pointercancel'){$('track').style.cssText='';return}
   if(g.mode==='x')slide(Math.abs(dx)>innerWidth/4||fast&&Math.abs(dx)>30?-Math.sign(dx):0);
-  else if(g.mode==='y'){if(dy>100)closeView();else{$('track').style.cssText='';if(dy<-60)tagSheet(results[V.i])}}
+  else if(g.mode==='y'){if(Math.abs(dy)>100||fast&&Math.abs(dy)>40)closeView();else $('track').style.cssText=''}
   else if(!g.mode){
     if(g.second){if(V.s>1){V.s=1;V.x=V.y=0}else zoom(2.5,e.clientX,e.clientY);place(true)}
     else{lastTap=e.timeStamp;tapX=e.clientX;tapY=e.clientY;clearTimeout(tapT);tapT=setTimeout(()=>{if(V.open){hud=!hud;drawHud()}},280)}

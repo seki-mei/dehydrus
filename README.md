@@ -14,6 +14,10 @@ The signing key `dehydrus.jks` is not in this repository. Put your copy next to 
 Android only installs an update if it is signed with the same key. Without one, `build.sh` makes a new key.
 Raise `android:versionCode` in `AndroidManifest.xml` for each release.
 
+## Searching and viewing
+- The grid updates when a tag is finished: after a space, a picked suggestion, Enter, or closing the keyboard.
+- Swipe sideways for the next image, up or down to close. In the tag list, `+` adds a tag to the search and `*` searches only that tag.
+
 ## Selecting, sharing, picking
 - Hold a thumbnail to start selecting, then tap others. ⤢ or holding opens the viewer without losing the selection.
 - Hold and then drag to select everything from the held thumbnail to your finger. If the held one was already selected, this unselects.
